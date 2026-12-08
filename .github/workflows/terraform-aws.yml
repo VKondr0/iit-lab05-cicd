@@ -1,0 +1,76 @@
+name: Lab 06 Terraform AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Terraform operation
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab06-aws
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: lab6-aws
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/aws
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_aws_region: ${{ vars.LAB6_AWS_REGION || 'us-west-2' }}
+      TF_VAR_ssh_public_key: ${{ vars.LAB6_SSH_PUBLIC_KEY }}
+      STATE_BUCKET: ${{ vars.LAB6_STATE_BUCKET }}
+      OPERATION: ${{ inputs.operation }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Configure temporary AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          aws-region: ${{ env.TF_VAR_aws_region }}
+          role-to-assume: ${{ vars.LAB6_ROLE_ARN }}
+      - name: Initialize S3 backend
+        run: |
+          test -n "$STATE_BUCKET"
+          test -n "$TF_VAR_ssh_public_key"
+          printf 'terraform {\n  backend "s3" {}\n}\n' > backend.tf
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=$STATE_BUCKET" \
+            -backend-config="region=$TF_VAR_aws_region" \
+            -backend-config="key=lab6/terraform.tfstate" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="encrypt=true"
+      - name: Plan and optionally apply
+        shell: bash
+        run: |
+          case "$OPERATION" in
+            plan|apply)
+              terraform plan -input=false -lock-timeout=2m -out=lab6.tfplan
+              ;;
+            destroy)
+              terraform plan -destroy -input=false -lock-timeout=2m -out=lab6.tfplan
+              ;;
+            *)
+              exit 1
+              ;;
+          esac
+
+          if [[ "$OPERATION" != plan ]]; then
+            terraform apply -input=false -lock-timeout=2m lab6.tfplan
+          fi

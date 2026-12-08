@@ -1,4 +1,4 @@
-name: Lab 05 CI/CD
+name: Lab 05-06 CI/CD
 
 on:
   push:
@@ -12,6 +12,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  terraform:
+    name: Validate and test Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test
+      - run: bash -n user-data.sh
+
   build:
     name: Lint, build and test
     runs-on: ubuntu-latest
@@ -49,7 +68,7 @@ jobs:
 
   image:
     name: Publish Docker image to GHCR
-    needs: build
+    needs: [build, terraform]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
