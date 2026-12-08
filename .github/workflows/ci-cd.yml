@@ -1,0 +1,91 @@
+name: Lab 05 CI/CD
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab05-main
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Lint, build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Lint the Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 < Dockerfile
+
+      - name: Build and test nginx
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t lab05-test .
+          docker run --detach --name lab05-test --publish 127.0.0.1:8080:80 lab05-test
+          trap 'docker rm --force lab05-test >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 6 --retry-connrefused \
+            http://127.0.0.1:8080/ -o /tmp/lab05.html
+          curl --fail --silent --show-error \
+            http://127.0.0.1:8080/style.css -o /tmp/lab05.css
+          cmp index.html /tmp/lab05.html
+          cmp style.css /tmp/lab05.css
+          printf '%s\n' 'nginx returned the expected HTML and CSS.'
+          mkdir -p _site
+          cp /tmp/lab05.html _site/index.html
+          cp /tmp/lab05.css _site/style.css
+
+      - name: Upload the tested pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  image:
+    name: Publish Docker image to GHCR
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Build and publish the multi-architecture image
+        shell: bash
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$REGISTRY_TOKEN" |
+            docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --driver docker-container --use
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "$image:latest" --tag "$image:$GITHUB_SHA" --push .
+          docker buildx imagetools inspect "$image:$GITHUB_SHA"
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [build, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy tested HTML and CSS
+        id: deployment
+        uses: actions/deploy-pages@v4
