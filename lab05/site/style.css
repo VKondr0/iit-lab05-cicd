@@ -1,0 +1,28 @@
+:root {
+  color-scheme: dark;
+  font: 18px/1.6 system-ui, sans-serif;
+  color: #f2f6ff;
+  background: #142136;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 42rem;
+  margin: clamp(2rem, 10vh, 6rem) auto;
+  padding: 0 1.5rem 0 2rem;
+  border-left: .3rem solid #7ed8c6;
+}
+
+.course {
+  color: #a8e5d8;
+  margin: 0 0 .5rem;
+}
+
+h1 {
+  margin: 0;
+  line-height: 1.12;
+  font-size: clamp(2rem, 7vw, 4rem);
+}

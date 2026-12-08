@@ -1,0 +1,49 @@
+name: Lab 05 Azure CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lab05/**'
+      - '.github/workflows/lab05-azure.yml'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: lab05-azure
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Lint, test and publish Azure image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Lint the Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 < lab05/site/Dockerfile
+      - name: Build and check the site
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t lab05-azure-test lab05/site
+          docker run --detach --name lab05-azure-test --publish 127.0.0.1:8080:80 lab05-azure-test
+          trap 'docker rm --force lab05-azure-test >/dev/null' EXIT
+          curl -fsS --max-time 5 --retry 6 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/ -o /tmp/lab05-index.html
+          curl -fsS --max-time 5 http://127.0.0.1:8080/style.css -o /tmp/lab05-style.css
+          cmp lab05/site/index.html /tmp/lab05-index.html
+          cmp lab05/site/style.css /tmp/lab05-style.css
+      - name: Publish Azure image
+        shell: bash
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag lab05-azure-test "$image:lab05-$GITHUB_SHA"
+          docker tag lab05-azure-test "$image:lab05-live"
+          docker push "$image:lab05-$GITHUB_SHA"
+          docker push "$image:lab05-live"
