@@ -58,3 +58,13 @@ run "plan_again" {
     error_message = "The second plan must retain the IP recorded in the test state."
   }
 }
+
+run "reject_unrestricted_ssh" {
+  command = plan
+
+  variables {
+    ssh_cidr = "192.0.2.10/0"
+  }
+
+  expect_failures = [var.ssh_cidr]
+}

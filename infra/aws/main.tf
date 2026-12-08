@@ -29,7 +29,7 @@ variable "ssh_cidr" {
   description = "Optional IPv4 address or CIDR permitted to use SSH. Null keeps port 22 closed."
 
   validation {
-    condition     = var.ssh_cidr == null ? true : can(cidrnetmask(var.ssh_cidr)) && var.ssh_cidr != "0.0.0.0/0"
+    condition     = var.ssh_cidr == null ? true : try(cidrnetmask(var.ssh_cidr) != "0.0.0.0", false)
     error_message = "Use a restricted IPv4 CIDR for SSH, such as your current public address followed by /32."
   }
 }
