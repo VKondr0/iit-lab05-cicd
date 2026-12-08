@@ -24,7 +24,7 @@ elif [[ $(docker container inspect --format '{{.State.Running}}' "$legacy" 2>/de
 fi
 
 if ! (docker run -d --restart unless-stopped --name "$name" -p 80:80 "$wanted" >/dev/null &&
-      curl -fsS --retry 5 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1/ >/dev/null); then
+      curl -fsS --retry 8 --retry-all-errors --retry-delay 1 --max-time 3 http://127.0.0.1/ >/dev/null); then
   docker rm -f "$name" >/dev/null 2>&1 || true
   if [[ "$restore" == "$old" ]]; then
     docker rename "$old" "$name"
