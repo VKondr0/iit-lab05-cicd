@@ -30,7 +30,8 @@ jobs:
           docker build -t lab05-test .
           docker run --detach --name lab05-test --publish 127.0.0.1:8080:80 lab05-test
           trap 'docker rm --force lab05-test >/dev/null' EXIT
-          curl --fail --silent --show-error --retry 6 --retry-connrefused \
+          curl --fail --silent --show-error --max-time 5 \
+            --retry 6 --retry-delay 1 --retry-all-errors \
             http://127.0.0.1:8080/ -o /tmp/lab05.html
           curl --fail --silent --show-error \
             http://127.0.0.1:8080/style.css -o /tmp/lab05.css
